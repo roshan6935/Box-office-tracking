@@ -1,0 +1,71 @@
+name: Box Office Refresh
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      film:
+        description: "Optional film name to refresh (leave blank for all films)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: box-office-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TZ: Asia/Kolkata
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Download latest database snapshot
+        run: |
+          mkdir -p data /tmp/dbsnap
+          if gh release download db-snapshot -p box_office.zip -D /tmp/dbsnap --clobber; then
+            unzip -o /tmp/dbsnap/box_office.zip -d data
+            ls -lh data/box_office.db
+          else
+            echo "No existing db-snapshot release asset found; starting fresh DB."
+          fi
+
+      - name: Run gap-fill and live track
+        env:
+          FILM: ${{ github.event.inputs.film }}
+        run: |
+          FILM_ARGS=()
+          if [[ -n "$FILM" ]]; then
+            FILM_ARGS=(--film "$FILM")
+          fi
+          python cli.py fill-gaps --stale-minutes 15 "${FILM_ARGS[@]}"
+          python cli.py track "${FILM_ARGS[@]}"
+
+      - name: Upload updated database snapshot
+        if: always()
+        run: |
+          if [[ -f data/box_office.db ]]; then
+            rm -rf /tmp/dbsnap
+            mkdir -p /tmp/dbsnap
+            python -c "import sqlite3; s=sqlite3.connect('data/box_office.db'); d=sqlite3.connect('/tmp/dbsnap/box_office.db'); s.backup(d); d.close(); s.close()"
+            (cd /tmp/dbsnap && zip -q -9 box_office.zip box_office.db)
+            ls -lh /tmp/dbsnap/box_office.zip
+            gh release upload db-snapshot /tmp/dbsnap/box_office.zip --clobber
+          fi
