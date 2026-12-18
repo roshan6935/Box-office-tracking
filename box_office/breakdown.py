@@ -137,6 +137,10 @@ def build_breakdown(
       - Otherwise, the date uses the live BMS/District pull with time-based status.
     """
     now = now or now_ist()
+    today = now.strftime("%Y-%m-%d")
+    # Future-dated tracked rows (Track Tollywood / Sacnilk advance tables stored under an upcoming
+    # release date) are backups only: they are used when live BMS/District has nothing for that
+    # date, and never override live advances (see the rule below).
     tracked = [s for s in shows if s.market == "india" and s.provider in TRACKED_PROVIDERS]
     live_src = deduplicate_india_shows(
         [s for s in shows if s.market == "india" and s.provider not in TRACKED_PROVIDERS]
@@ -157,7 +161,11 @@ def build_breakdown(
         l_gross = sum(s.gross_inr for s in live_src if s.show_date == day)
         if by_prov:
             top_prov, top_gross = max(by_prov.items(), key=lambda kv: kv[1])
-            if top_gross > 0 and top_gross >= l_gross:
+            if day > today:
+                # Upcoming date: live BMS/District is primary; tracked is only a backup when live is empty.
+                if top_gross > 0 and l_gross == 0:
+                    best_tracked_provider[day] = top_prov
+            elif top_gross > 0 and top_gross >= l_gross:
                 best_tracked_provider[day] = top_prov
 
     pairs = (

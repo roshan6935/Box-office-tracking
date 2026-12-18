@@ -47,6 +47,22 @@ jobs:
             echo "No existing db-snapshot release asset found; starting fresh DB."
           fi
 
+      - name: Proxy diagnostic (no credentials printed)
+        env:
+          PROXY_URL: ${{ secrets.HTTPS_PROXY }}
+        run: |
+          if [[ -z "$PROXY_URL" ]]; then
+            echo "HTTPS_PROXY secret is empty"; exit 0
+          fi
+          python3 -c "import os,urllib.parse as u; p=u.urlparse(os.environ['PROXY_URL']); print('proxy scheme/host/port:', p.scheme, p.hostname, p.port)" || echo "could not parse proxy URL"
+          echo "exit IP country via proxy:"
+          curl -sS --max-time 25 -x "$PROXY_URL" https://ipinfo.io/country || echo "proxy request failed (curl exit $?)"
+          echo
+          for u in https://in.bookmyshow.com/ https://www.district.in/ https://www.boxofficeindia24.com/; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 25 -x "$PROXY_URL" "$u" || true)
+            echo "$u -> HTTP ${code:-000}"
+          done
+
       - name: Run gap-fill and live track
         env:
           FILM: ${{ github.event.inputs.film }}
