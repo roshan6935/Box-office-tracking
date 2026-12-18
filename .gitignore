@@ -1,0 +1,12 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Local data and logs (DB is too large for GitHub and holds personal snapshots)
+data/
+logs/
+*.db
+
+# macOS
+.DS_Store

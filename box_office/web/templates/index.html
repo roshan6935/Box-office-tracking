@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Box Office Tracker — India &amp; Worldwide</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --border: #334155; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --green: #4ade80; --amber: #fbbf24; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 24px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    button, a.btn { background: var(--accent); color: #0f172a; border: none; padding: 9px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; text-decoration: none; font-size: 0.85rem; }
+    button.secondary, a.btn.secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .kpi-label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-val { font-size: 1.6rem; font-weight: 700; margin-top: 6px; }
+    .kpi-sub { color: var(--green); font-size: 0.82rem; margin-top: 4px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 20px; margin-bottom: 24px; }
+    h2 { margin: 0 0 12px 0; font-size: 1.15rem; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; }
+    tr:hover { background: rgba(56, 189, 248, 0.06); }
+    .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 0.75rem; background: rgba(56, 189, 248, 0.15); color: var(--accent); }
+    .empty { text-align: center; padding: 40px; color: var(--muted); }
+    .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+    select { background: var(--card); color: var(--text); border: 1px solid var(--border); padding: 8px 10px; border-radius: 8px; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1 id="filmTitle">Live Box Office Tracker</h1>
+      <div class="sub" id="runMeta">India (BMS + District) &amp; Worldwide Overseas Advances</div>
+    </div>
+    <div class="actions">
+      <button onclick="triggerScrape(false)">Run Live Scrape</button>
+      <button class="secondary" onclick="triggerScrape(true)">Simulate Snapshot (Demo)</button>
+      <a class="btn secondary" href="/api/export/csv">Export CSV</a>
+    </div>
+  </header>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="card" style="margin-bottom: 24px;">
+    <h2>Advance Booking Growth History (₹ Cr)</h2>
+    <div style="height: 240px;"><canvas id="growthChart"></canvas></div>
+  </section>
+
+  <div class="grid-2">
+    <section class="card">
+      <h2>India State-wise Box Office (BMS + District Deduplicated)</h2>
+      <div class="controls">
+        <select id="filmSel" onchange="onFilmChange()"></select>
+        <select id="scopeSel" onchange="renderBreakdown()"></select>
+        <select id="statusSel" onchange="renderBreakdown()">
+          <option value="all">All shows</option>
+          <option value="live">Live (running + upcoming)</option>
+          <option value="final">Final (completed)</option>
+        </select>
+        <span class="sub" id="asOf"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>State / UT</th>
+              <th>Shows</th>
+              <th>Tickets Sold</th>
+              <th>Occupancy</th>
+              <th>ATP (₹)</th>
+              <th>Gross (₹ Cr)</th>
+            </tr>
+          </thead>
+          <tbody id="indiaBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Overseas Territory-wise Advances</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Territory</th>
+              <th>Portals</th>
+              <th>Shows</th>
+              <th>Tickets Sold</th>
+              <th>Occupancy</th>
+              <th>Local Gross</th>
+              <th>Gross (USD)</th>
+              <th>Gross (₹ Cr)</th>
+            </tr>
+          </thead>
+          <tbody id="overseasBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    let growthChart = null;
+    let demoStep = 1.0;
+
+    function fmtNum(n) { return Number(n || 0).toLocaleString('en-IN'); }
+    function fmtMoney(n) { return Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+    function selectedFilm() {
+      return document.getElementById('filmSel').value || '';
+    }
+
+    async function loadFilmOptions() {
+      const sel = document.getElementById('filmSel');
+      if (sel.options.length) return;
+      const films = await (await fetch('/api/films')).json();
+      sel.innerHTML = films.map(f => `<option value="${f.name}">${f.name}</option>`).join('');
+    }
+
+    function onFilmChange() {
+      // Scope dates differ per film, so rebuild the date dropdown on every film switch.
+      document.getElementById('scopeSel').innerHTML = '';
+      loadDashboard();
+    }
+
+    async function loadDashboard() {
+      await loadFilmOptions();
+      const film = selectedFilm();
+      const q = film ? `?film=${encodeURIComponent(film)}` : '';
+      const [sumRes, histRes] = await Promise.all([fetch('/api/summary' + q), fetch('/api/history' + q)]);
+      const data = await sumRes.json();
+      const history = await histRes.json();
+
+      if (!data.run || !data.summary) {
+        document.getElementById('kpis').innerHTML = '<div class="card empty">No snapshots yet. Click "Simulate Snapshot (Demo)" or "Run Live Scrape".</div>';
+        return;
+      }
+
+      const s = data.summary;
+      document.getElementById('filmTitle').textContent = `${data.run.film_name} — Live Box Office`;
+      document.getElementById('runMeta').textContent = `Show Date: ${data.run.show_date} | Run: ${data.run.run_id} (${data.run.notes}) | India Raw: ${s.india_raw_records} → Deduplicated: ${s.india_deduplicated_records}`;
+
+      document.getElementById('kpis').innerHTML = `
+        <div class="card"><div class="kpi-label">Worldwide Gross</div><div class="kpi-val">₹${s.worldwide_gross_cr} Cr</div><div class="kpi-sub">$${fmtMoney(s.worldwide_gross_usd)} USD</div></div>
+        <div class="card"><div class="kpi-label">India Gross (All States)</div><div class="kpi-val">₹${s.india_gross_cr} Cr</div><div class="kpi-sub">${fmtNum(s.india_shows)} shows • ${s.india_occupancy_pct}% occ</div></div>
+        <div class="card"><div class="kpi-label">Overseas Gross</div><div class="kpi-val">$${fmtMoney(s.overseas_gross_usd)}</div><div class="kpi-sub">₹${s.overseas_gross_cr} Cr • ${fmtNum(s.overseas_shows)} shows</div></div>
+        <div class="card"><div class="kpi-label">Worldwide Tickets Sold</div><div class="kpi-val">${fmtNum(s.worldwide_sold_seats)}</div><div class="kpi-sub">${s.worldwide_occupancy_pct}% overall occupancy</div></div>
+      `;
+
+      document.getElementById('indiaBody').innerHTML = data.india_states.map(r => `
+        <tr>
+          <td><strong>${r.state}</strong></td>
+          <td>${fmtNum(r.shows)}</td>
+          <td>${fmtNum(r.sold_seats)}</td>
+          <td>${r.occupancy_pct}%</td>
+          <td>₹${r.atp_inr}</td>
+          <td><strong>₹${r.gross_cr} Cr</strong></td>
+        </tr>
+      `).join('');
+
+      document.getElementById('overseasBody').innerHTML = data.overseas_territories.map(r => `
+        <tr>
+          <td><strong>${r.territory}</strong></td>
+          <td><span class="badge">${r.portals.join(', ')}</span></td>
+          <td>${fmtNum(r.shows)}</td>
+          <td>${fmtNum(r.sold_seats)}</td>
+          <td>${r.occupancy_pct}%</td>
+          <td>${r.currency} ${fmtMoney(r.gross_local)}</td>
+          <td><strong>$${fmtMoney(r.gross_usd)}</strong></td>
+          <td>₹${r.gross_cr} Cr</td>
+        </tr>
+      `).join('');
+
+      BD = data.breakdown || null;
+      if (BD) {
+        initScopeControls();
+        renderBreakdown();
+      }
+      renderChart(history);
+    }
+
+    let BD = null;
+
+    function initScopeControls() {
+      const sel = document.getElementById('scopeSel');
+      if (sel.options.length) return;
+      const opts = [['overall', 'Overall (all dates)'], ...BD.dates.map(d => [d, 'Date: ' + d])];
+      sel.innerHTML = opts.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+    }
+
+    function renderBreakdown() {
+      if (!BD) return;
+      const scopeKey = document.getElementById('scopeSel').value || 'overall';
+      const viewKey = document.getElementById('statusSel').value || 'all';
+      const scope = BD.scopes[scopeKey];
+      const view = scope[viewKey];
+      const t = view.totals;
+      const c = scope.status_counts;
+      document.getElementById('asOf').textContent = 'As of ' + BD.as_of;
+      document.getElementById('kpis').innerHTML = `
+        <div class="card"><div class="kpi-label">India Gross (${viewKey})</div><div class="kpi-val">₹${t.gross_cr} Cr</div><div class="kpi-sub">$${fmtMoney(t.gross_usd)} USD</div></div>
+        <div class="card"><div class="kpi-label">Shows</div><div class="kpi-val">${fmtNum(t.shows)}</div><div class="kpi-sub">Completed ${c.completed} • Running ${c.running} • Upcoming ${c.upcoming}</div></div>
+        <div class="card"><div class="kpi-label">Tickets Sold</div><div class="kpi-val">${fmtNum(t.sold_seats)}</div><div class="kpi-sub">${t.occupancy_pct}% occupancy</div></div>
+        <div class="card"><div class="kpi-label">Avg Ticket Price</div><div class="kpi-val">₹${t.atp_inr}</div><div class="kpi-sub">${scopeKey === 'overall' ? 'All dates' : scopeKey}</div></div>
+      `;
+      document.getElementById('indiaBody').innerHTML = view.states.map(r => `
+        <tr>
+          <td><strong>${r.state}</strong></td>
+          <td>${fmtNum(r.shows)}</td>
+          <td>${fmtNum(r.sold_seats)}</td>
+          <td>${r.occupancy_pct}%</td>
+          <td>₹${r.atp_inr}</td>
+          <td><strong>₹${r.gross_cr} Cr</strong></td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="empty">No shows in this view</td></tr>';
+    }
+
+    function renderChart(history) {
+      const ctx = document.getElementById('growthChart').getContext('2d');
+      if (growthChart) growthChart.destroy();
+      growthChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: history.map(h => h.timestamp.slice(11, 19)),
+          datasets: [
+            { label: 'Worldwide (₹ Cr)', data: history.map(h => h.worldwide_gross_cr), borderColor: '#38bdf8', tension: 0.3 },
+            { label: 'India (₹ Cr)', data: history.map(h => h.india_gross_cr), borderColor: '#4ade80', tension: 0.3 },
+            { label: 'Overseas (₹ Cr)', data: history.map(h => h.overseas_gross_cr), borderColor: '#fbbf24', tension: 0.3 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: '#f8fafc' } } }, scales: { x: { ticks: { color: '#94a3b8' } }, y: { ticks: { color: '#94a3b8' } } } }
+      });
+    }
+
+    async function triggerScrape(isDemo) {
+      const factor = isDemo ? (demoStep += 0.08) : 1.0;
+      await fetch(`/api/scrape?demo=${isDemo}&growth_factor=${factor.toFixed(2)}`, { method: 'POST' });
+      await loadDashboard();
+    }
+
+    loadDashboard();
+    setInterval(loadDashboard, 30000);
+  </script>
+</body>
+</html>

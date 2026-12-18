@@ -1,0 +1,48 @@
+# Box Office Tracker Configuration
+film:
+  name: "Pushpa 2: The Rule"
+  release_date: "2026-12-25"
+  # Provider-specific movie identifiers / slugs
+  providers:
+    bms:
+      event_code: "ET00356724"
+      slug: "pushpa-2-the-rule"
+    district:
+      movie_id: "pushpa-2-the-rule"
+    fandango:
+      movie_id: "236789"
+    cineplex:
+      film_slug: "pushpa-2-the-rule"
+    odeon:
+      film_id: "HO00005432"
+    pathe_france:
+      film_slug: "pushpa-2"
+    cinestar_germany:
+      film_id: "123456"
+    hoyts_anz:
+      film_id: "HO00009876"
+    maoyan_china:
+      movie_id: "1456789"
+    kobis_korea:
+      movie_cd: "20261234"
+    vox_gcc:
+      movie_slug: "pushpa-2-the-rule"
+
+scraping:
+  # Concurrency and politeness settings
+  max_concurrency: 6
+  request_delay_ms: 350
+  timeout_seconds: 25
+  use_playwright_fallback: true
+  headless: true
+  # Optional rotating residential proxy list
+  proxies: []
+  # Count blocked seats as sold? (Some chains mark corporate/hold seats as blocked)
+  count_blocked_as_sold: false
+
+database:
+  path: "data/box_office.db"
+
+server:
+  host: "127.0.0.1"
+  port: 8000

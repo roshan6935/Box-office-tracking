@@ -1,0 +1,239 @@
+# Box Office Tracker configuration: all films currently running in India.
+#
+# Film list sourced from Track Tollywood's live box-office page (Dec 18, 2026).
+# Each film needs its BookMyShow event code (bms.event_code) and District movie id
+# (district.movie_id). Films with no BookMyShow listing set event_code to "" and are
+# tracked on District only.
+#
+# BookMyShow and District only serve the current day's sessions, so "today" tracks
+# whatever day it is in IST.
+films:
+  - name: "Avengers: Doomsday"
+    priority: 1
+    release_date: "2026-12-17"
+    runtime_minutes: 151
+    show_dates: ["today"]
+    providers:
+      bms:
+        event_code: "ET00439706"   # in.bookmyshow.com/movies/.../avengers-doomsday/ET00439706
+        slug: "avengers-doomsday"
+      district:
+        movie_id: "MV176735"
+        slug: "avengers-doomsday"
+      bom:
+        imdb_id: "tt21357150"
+
+  - name: "Dune: Part Three"
+    priority: 2
+    release_date: "2026-12-18"
+    runtime_minutes: 151          # runtime not verified; edit if needed
+    show_dates: ["today"]
+    providers:
+      bms:
+        event_code: "ET00491771"
+        slug: "dune-part-three"
+      district:
+        movie_id: "MV207332"
+        slug: "dune-part-three"
+      bom:
+        imdb_id: "tt31378509"
+
+  - name: "Eetha"
+    release_date: "2026-12-04"
+    runtime_minutes: 151
+    show_dates: ["today"]
+    providers:
+      bms:
+        event_code: "ET00502500"
+        slug: "eetha"
+      district:
+        movie_id: "MV224797"
+        slug: "eetha"
+      bom:
+        imdb_id: "tt38840418"
+
+  - name: "Idupu Kayitham"
+    release_date: "2026-12-11"
+    runtime_minutes: 151
+    show_dates: ["today"]
+    providers:
+      bms:
+        event_code: "ET00526528"
+        slug: "idupu-kayitham"
+      district:
+        movie_id: "MV239237"
+        slug: "idupu-kayitham"
+      bom:
+        imdb_id: "tt33059523"
+
+  - name: "Vrushakarma"
+    release_date: "2026-12-04"
+    runtime_minutes: 151
+    show_dates: ["today"]
+    providers:
+      bms:
+        event_code: "ET00472260"
+        slug: "vrushakarma"
+      district:
+        movie_id: "MV210428"
+        slug: "vrushakarma"
+      bom:
+        imdb_id: "tt28666886"
+
+  - name: "Mayan - Beyond The Shadows"
+    release_date: "2026-12-03"
+    runtime_minutes: 151
+    show_dates: ["today"]
+    providers:
+      bms:
+        event_code: "ET00526481"
+        slug: "mayan-beyond-the-shadows"
+      district:
+        movie_id: "MV237240"
+        slug: "mayan-beyond-the-shadows"
+
+  - name: "MaatruBhumi: May War Rest in Peace"
+    release_date: "2026-12-04"
+    runtime_minutes: 151
+    show_dates: ["today"]
+    providers:
+      bms:
+        event_code: "ET00452351"
+        slug: "maatrubhumi-may-war-rest-in-peace"
+      district:
+        movie_id: "MV201390"
+        slug: "maatrubhumi-may-war-rest-in-peace"
+      bom:
+        imdb_id: "tt27610832"
+
+  - name: "Makkal Kaavalan"
+    release_date: "2026-12-04"
+    runtime_minutes: 151
+    show_dates: ["today"]
+    providers:
+      bms:
+        event_code: "ET00519986"
+        slug: "makkal-kaavalan"
+      district:
+        movie_id: "MV235146"
+        slug: "makkal-kaavalan"
+      bom:
+        imdb_id: "tt43748976"
+
+  - name: "Alias Rukmini"
+    release_date: "2026-12-04"
+    runtime_minutes: 151
+    show_dates: ["today"]
+    providers:
+      bms:
+        event_code: ""            # not listed on BookMyShow
+        slug: ""
+      district:
+        movie_id: "MV229981"
+        slug: "alias-rukmini"
+      bom:
+        imdb_id: "tt43731538"
+
+  - name: "Tholi Prema Katha"
+    release_date: "2026-12-18"
+    runtime_minutes: 151
+    show_dates: ["today"]
+    providers:
+      bms:
+        event_code: "ET00526670"
+        slug: "tholi-prema-katha"
+      district:
+        movie_id: "MV243566"
+        slug: "tholi-prema-katha"
+
+  - name: "Gunmaaster G9"
+    release_date: "2026-11-27"
+    runtime_minutes: 151
+    show_dates: ["today"]
+    providers:
+      bms:
+        event_code: "ET00452908"
+        slug: "gunmaaster-g9"
+      district:
+        movie_id: "MV201788"
+        slug: "gunmaaster-g9"
+      bom:
+        imdb_id: "tt37539573"
+
+  - name: "Train"
+    release_date: "2026-12-04"
+    runtime_minutes: 151
+    show_dates: ["today"]
+    providers:
+      bms:
+        event_code: ""            # not listed on BookMyShow
+        slug: ""
+      district:
+        movie_id: "MV168832"
+        slug: "train"
+      bom:
+        imdb_id: "tt27192640"
+
+  - name: "Love Bite"
+    priority: 3
+    release_date: "2026-12-18"
+    runtime_minutes: 151
+    show_dates: ["today"]
+    providers:
+      bms:
+        event_code: "ET00526464"
+        slug: "love-bite"
+      district:
+        movie_id: "MV222683"
+        slug: "love-bite"
+
+  - name: "King"
+    priority: 4
+    release_date: "2026-12-24"
+    runtime_minutes: 151
+    show_dates: ["2026-12-24"]
+    providers:
+      bms:
+        event_code: "ET00455480"
+        slug: "king"
+      district:
+        movie_id: "MV208857"
+        slug: "king"
+      bom:
+        imdb_id: "tt28228084"
+
+scraping:
+  max_concurrency: 3
+  request_delay_ms: 800
+  # BookMyShow-specific throttling (1 request at a time, ~6s apart, 15s+ cool-down on 429)
+  bms_max_concurrency: 1
+  bms_request_delay_ms: 6000
+  bms_retry_attempts: 4
+  bms_retry_429_base_sec: 15.0
+  # If a portal asks us to wait longer than this on a 429, skip that portal for the rest of the run
+  # instead of sleeping (BMS has sent Retry-After values of 354s and 3600s).
+  max_retry_after_sec: 300
+  timeout_seconds: 25
+  use_playwright_fallback: false
+  headless: true
+  # Optional rotating proxy list, e.g. ["http://user:pass@host:port"]
+  proxies: []
+  # Count blocked seats as sold? Both portals currently report blocked as 0.
+  count_blocked_as_sold: false
+
+database:
+  path: "data/box_office.db"
+
+walkins:
+  # Demand-scaled walk-in ratio (fraction of pre-sales occupancy added via walk-ins)
+  default_ratio: 0.22
+  # Cap daytime walk-in occupancy lift per state (% points)
+  max_daily_lift_pct: 8.0
+  # Cap final estimated occupancy %
+  max_final_occ_pct: 92.0
+  # Optional per-state ratio overrides (e.g. Maharashtra: 0.19, Tamil Nadu: 0.26)
+  state_ratio: {}
+
+server:
+  host: "127.0.0.1"
+  port: 8000
