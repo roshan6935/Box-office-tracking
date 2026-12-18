@@ -50,7 +50,14 @@ jobs:
       - name: Run gap-fill and live track
         env:
           FILM: ${{ github.event.inputs.film }}
+          HTTPS_PROXY: ${{ secrets.HTTPS_PROXY }}
+          HTTP_PROXY: ${{ secrets.HTTPS_PROXY }}
         run: |
+          if [[ -n "$HTTPS_PROXY" ]]; then
+            echo "Indian residential proxy: configured"
+          else
+            echo "Warning: HTTPS_PROXY secret is not set; BMS/District may return 403 from GitHub runners."
+          fi
           FILM_ARGS=()
           if [[ -n "$FILM" ]]; then
             FILM_ARGS=(--film "$FILM")
