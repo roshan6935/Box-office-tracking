@@ -806,6 +806,127 @@ def overseas(
         console.print(t)
 
 
+@app.command("discover-films")
+def discover_films(
+    config_path: str = typer.Option("config.yaml", "--config", "-c", help="Path to YAML config"),
+    limit: int = typer.Option(25, "--limit", help="Inspect top N now-showing movies on District"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Show newly discovered films without editing config.yaml"),
+) -> None:
+    """Auto-discover newly released films on District and append them to config.yaml."""
+    import re
+    import httpx
+    from bs4 import BeautifulSoup
+
+    cfg = load_config(config_path)
+    existing_films = cfg.get("films") or []
+    existing_ids = {
+        str(((f.get("providers") or {}).get("district") or {}).get("movie_id") or "").strip().upper()
+        for f in existing_films
+    }
+    existing_names = {
+        re.sub(r"[^a-z0-9]+", "", str(f.get("name") or "").lower())
+        for f in existing_films
+    }
+
+    url = "https://www.district.in/movies"
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+        )
+    }
+    try:
+        resp = httpx.get(url, headers=headers, timeout=20, follow_redirects=True)
+        resp.raise_for_status()
+    except Exception as exc:
+        console.print(f"[yellow]discover-films skipped: failed to fetch {url} ({exc})[/yellow]")
+        return
+
+    soup = BeautifulSoup(resp.text, "lxml")
+    today_str = now_ist().date().isoformat()
+    seen_ids: set[str] = set()
+    new_entries: list[dict[str, Any]] = []
+
+    for a in soup.find_all("a", href=re.compile(r"/movies/[a-z0-9-]+-movie-tickets-in-[a-z-]+-MV\d+")):
+        m = re.search(r"/movies/([a-z0-9-]+)-movie-tickets-in-[a-z-]+-(MV\d+)", a["href"])
+        if not m:
+            continue
+        slug, movie_id = m.group(1), m.group(2).upper()
+        if movie_id in seen_ids:
+            continue
+        seen_ids.add(movie_id)
+        if len(seen_ids) > limit:
+            break
+
+        title = next((t.strip() for t in a.stripped_strings if t.strip()), "").strip()
+        if not title:
+            continue
+        # Skip older re-releases like "Mohra (1994)" or "R... Rajkumar (2013)"
+        if re.search(r"\((19\d\d|20[01]\d|202[0-4])\)", title):
+            continue
+        norm_name = re.sub(r"[^a-z0-9]+", "", title.lower())
+        if movie_id in existing_ids or norm_name in existing_names:
+            continue
+
+        new_entries.append(
+            {
+                "name": title,
+                "release_date": today_str,
+                "runtime_minutes": 151,
+                "show_dates": ["today"],
+                "providers": {
+                    "district": {
+                        "movie_id": movie_id,
+                        "slug": slug,
+                    }
+                },
+            }
+        )
+        existing_ids.add(movie_id)
+        existing_names.add(norm_name)
+
+    if not new_entries:
+        console.print("[green]discover-films: no new releases found.[/green]")
+        return
+
+    t = Table(title=f"Discovered {len(new_entries)} new release(s) on District")
+    for col in ("Film", "District ID", "Slug", "Release Date"):
+        t.add_column(col)
+    for entry in new_entries:
+        d = entry["providers"]["district"]
+        t.add_row(entry["name"], d["movie_id"], d["slug"], entry["release_date"])
+    console.print(t)
+
+    if dry_run:
+        return
+
+    # Append new entries to config.yaml cleanly without disturbing comments/formatting.
+    raw = Path(config_path).read_text(encoding="utf-8")
+    blocks: list[str] = []
+    for entry in new_entries:
+        safe_name = entry["name"].replace('"', '\\"')
+        d = entry["providers"]["district"]
+        blocks.append(
+            f'\n  - name: "{safe_name}"\n'
+            f'    release_date: "{entry["release_date"]}"\n'
+            f'    runtime_minutes: {entry["runtime_minutes"]}\n'
+            f'    show_dates: ["today"]\n'
+            f'    providers:\n'
+            f'      district:\n'
+            f'        movie_id: "{d["movie_id"]}"\n'
+            f'        slug: "{d["slug"]}"\n'
+        )
+    # Insert right before the next top-level YAML key after `films:` (e.g. `database:` or `providers:`)
+    m_next = re.search(r"(?m)^(database|providers|scraping|logging|overseas):", raw)
+    if m_next:
+        idx = m_next.start()
+        updated = raw[:idx].rstrip() + "\n" + "".join(blocks) + "\n" + raw[idx:]
+    else:
+        updated = raw.rstrip() + "\n" + "".join(blocks)
+    Path(config_path).write_text(updated, encoding="utf-8")
+    console.print(f"[green]Added {len(new_entries)} new release(s) to {config_path}.[/green]")
+
+
 @app.command()
 def serve(
     config_path: str = typer.Option("config.yaml", "--config", "-c", help="Path to YAML config"),

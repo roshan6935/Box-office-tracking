@@ -11,6 +11,7 @@ films:
   - name: "Avengers: Doomsday"
     priority: 1
     release_date: "2026-12-17"
+    industry: "hollywood"
     runtime_minutes: 151
     show_dates: ["today"]
     providers:
@@ -26,6 +27,7 @@ films:
   - name: "Dune: Part Three"
     priority: 2
     release_date: "2026-12-18"
+    industry: "hollywood"
     runtime_minutes: 151          # runtime not verified; edit if needed
     show_dates: ["today"]
     providers:

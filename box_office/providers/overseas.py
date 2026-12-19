@@ -183,6 +183,22 @@ class OverseasPortalProvider(BaseProvider):
 
         soup = BeautifulSoup(html, "lxml")
         totals: dict[str, float] = {}
+        domestic_usd = 0.0
+        intl_total_usd = 0.0
+        india_usd = 0.0
+
+        # 1. Read Domestic & International Box Office totals from The Numbers' key-figures / summary block.
+        page_text = re.sub(r"\s+", " ", soup.get_text(" ", strip=True))
+        m_dom = re.search(r"Domestic Box Office[^$]{0,80}\$([\d,]+)", page_text, re.I)
+        if not m_dom:
+            m_dom = re.search(r"\$([\d,]+)\s+The domestic total", page_text, re.I)
+        if m_dom:
+            domestic_usd = _parse_usd(m_dom.group(1))
+        m_intl = re.search(r"International Box Office[^$]{0,80}\$([\d,]+)", page_text, re.I)
+        if m_intl:
+            intl_total_usd = _parse_usd(m_intl.group(1))
+
+        # 2. Read territory-by-territory table.
         for table in soup.find_all("table"):
             rows = table.find_all("tr")
             if len(rows) < 2:
@@ -201,13 +217,26 @@ class OverseasPortalProvider(BaseProvider):
 
             for tr in rows[1:]:
                 cols = [c.get_text(" ", strip=True) for c in tr.find_all(["th", "td"])]
-                if len(cols) <= gross_idx:
+                if not cols:
                     continue
                 raw_area = cols[0].strip()
                 key = raw_area.lower()
-                if key in ("india", "worldwide", "total", "international total"):
+                # International Total uses colspan, so its row has fewer cells than gross_idx.
+                if key == "international total":
+                    for c in cols[1:]:
+                        v = _parse_usd(c)
+                        if v > intl_total_usd:
+                            intl_total_usd = v
+                    continue
+                if len(cols) <= gross_idx:
                     continue
                 gross_usd = _parse_usd(cols[gross_idx])
+                if key == "india":
+                    if gross_usd > 0:
+                        india_usd += gross_usd
+                    continue
+                if key in ("worldwide", "total"):
+                    continue
                 if gross_usd <= 0:
                     continue
                 mapped = BOM_TERRITORY_MAP.get(key)
@@ -215,6 +244,16 @@ class OverseasPortalProvider(BaseProvider):
                 totals[territory] = totals.get(territory, 0.0) + gross_usd
             if totals:
                 break
+
+        # 3. Add Domestic (USA & Canada) and any unallocated international residual (e.g. Spain,
+        # Malaysia, Singapore, Thailand, Taiwan, etc. before Disney breaks them out individually).
+        if domestic_usd > 0:
+            totals["USA & Canada"] = max(totals.get("USA & Canada", 0.0), domestic_usd)
+        if intl_total_usd > 0:
+            named_intl = sum(v for k, v in totals.items() if k != "USA & Canada") + india_usd
+            residual = round(intl_total_usd - named_intl, 2)
+            if residual > 0:
+                totals[UNALLOCATED] = round(totals.get(UNALLOCATED, 0.0) + residual, 2)
 
         # Also check the summary table for Domestic Box Office -> USA & Canada.
         if "USA & Canada" not in totals:
@@ -578,7 +617,9 @@ class OverseasPortalProvider(BaseProvider):
         kobis_title = str((providers_cfg.get("kobis", {}) or {}).get("title") or KOBIS_TITLES.get(film_name, "")).strip()
 
         bom_totals = await self._fetch_bom_territories(film_name, imdb_id) if imdb_id else {}
-        tn_totals = await self._fetch_thenumbers_territories(film_name, rel_year)
+        # The Numbers is only used for Hollywood releases (flagged industry: "hollywood" in config.yaml).
+        is_hollywood = str(film_cfg.get("industry", "")).strip().lower() == "hollywood"
+        tn_totals = await self._fetch_thenumbers_territories(film_name, rel_year) if is_hollywood else {}
         # BOM's "Other areas" bucket already contains the named markets The Numbers breaks out,
         # so when The Numbers supplies territories, use its residual instead of BOM's bucket.
         if tn_totals:

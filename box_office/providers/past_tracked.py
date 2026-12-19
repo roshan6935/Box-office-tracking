@@ -74,6 +74,13 @@ def fetch_past_tracked_records(
     if "sacnilk.com" in url:
         return _parse_sacnilk_states(soup, url, run_id, film_name, show_date)
     if "boxofficeindia24.com" in url:
+        # BOI24 redirects unpublished Day_N pages (e.g. Day_2 right after midnight) back to
+        # Day_1 or the movie hub. Reject the response if the final URL changed the Day_N.
+        req_day = re.search(r"Day_(\d+)(?:/?$)", url)
+        if req_day:
+            final_day = re.search(r"Day_(\d+)(?:/?$)", str(resp.url))
+            if not final_day or final_day.group(1) != req_day.group(1):
+                return []
         return _parse_boi24_states(soup, url, run_id, film_name, show_date)
 
     raise ValueError(f"Unsupported past-tracking source URL: {url}")

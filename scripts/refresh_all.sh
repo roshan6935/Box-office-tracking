@@ -37,6 +37,10 @@ cd "$APP_DIR"
   else
     echo "[$(date '+%Y-%m-%d %H:%M:%S %Z')] Starting 30-min box office refresh"
   fi
+  # Auto-discover newly released films on District when running a full refresh.
+  if [[ -z "$FILM" ]]; then
+    caffeinate -i "$PYTHON" cli.py discover-films
+  fi
   # BoxOfficeIndia24 refreshes every ~15 min; re-pull today's BOI24 totals on every run.
   # bash 3.2 (macOS) + set -u treats an empty array expansion as unbound, so guard it.
   caffeinate -i "$PYTHON" cli.py fill-gaps --stale-minutes 15 ${FILM_ARGS[@]+"${FILM_ARGS[@]}"}
