@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-APP_DIR="/Users/roshans/box-office-tracker"
+APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 LOG_FILE="$APP_DIR/logs/cron_refresh.log"
 LOCK_DIR="/tmp/box_office_tracker_refresh.lock"
 PYTHON="$APP_DIR/.venv/bin/python"
+
+# caffeinate is macOS-only; run the command directly everywhere else.
+run_awake() {
+  if command -v caffeinate >/dev/null 2>&1; then
+    caffeinate -i "$@"
+  else
+    "$@"
+  fi
+}
 
 mkdir -p "$APP_DIR/logs"
 
@@ -39,11 +48,11 @@ cd "$APP_DIR"
   fi
   # Auto-discover newly released films on District when running a full refresh.
   if [[ -z "$FILM" ]]; then
-    caffeinate -i "$PYTHON" cli.py discover-films
+    run_awake "$PYTHON" cli.py discover-films
   fi
   # BoxOfficeIndia24 refreshes every ~15 min; re-pull today's BOI24 totals on every run.
   # bash 3.2 (macOS) + set -u treats an empty array expansion as unbound, so guard it.
-  caffeinate -i "$PYTHON" cli.py fill-gaps --stale-minutes 15 ${FILM_ARGS[@]+"${FILM_ARGS[@]}"}
-  caffeinate -i "$PYTHON" cli.py track ${FILM_ARGS[@]+"${FILM_ARGS[@]}"}
+  run_awake "$PYTHON" cli.py fill-gaps --stale-minutes 15 ${FILM_ARGS[@]+"${FILM_ARGS[@]}"}
+  run_awake "$PYTHON" cli.py track ${FILM_ARGS[@]+"${FILM_ARGS[@]}"}
   echo "[$(date '+%Y-%m-%d %H:%M:%S %Z')] Refresh completed"
 } >> "$LOG_FILE" 2>&1
