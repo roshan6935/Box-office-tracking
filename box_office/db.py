@@ -195,6 +195,49 @@ class BoxOfficeDB:
             row = cur.fetchone()
             return dict(row) if row else None
 
+    def get_latest_overseas_shows(self, film_name: str) -> list[ShowRecord]:
+        """
+        Latest overseas territory rows for a film merged across runs.
+
+        Takes the latest captured row per (provider, state_or_territory) so a transient
+        failure from one source (e.g. The Numbers or BOM timing out on a single cron run)
+        never wipes out previously captured territories, then picks the highest gross_usd
+        per territory across providers.
+        """
+        with self._connect() as conn:
+            cur = conn.execute(
+                """
+                SELECT s.* FROM show_records s
+                INNER JOIN (
+                    SELECT provider, state_or_territory, MAX(id) AS max_id
+                    FROM show_records
+                    WHERE market = 'overseas' AND film_name = ?
+                    GROUP BY provider, state_or_territory
+                ) latest ON s.id = latest.max_id
+                """,
+                (film_name,),
+            )
+            latest_rows: list[ShowRecord] = []
+            for row in cur.fetchall():
+                d = dict(row)
+                d.pop("id", None)
+                d["tiers"] = json.loads(d.pop("tiers_json", "[]"))
+                latest_rows.append(ShowRecord(**d))
+
+        has_the_numbers = any(r.provider == "the_numbers" for r in latest_rows)
+        best_by_territory: dict[str, ShowRecord] = {}
+        for r in latest_rows:
+            if (
+                has_the_numbers
+                and r.provider == "boxofficemojo"
+                and r.state_or_territory == "Other Overseas (Unallocated)"
+            ):
+                continue
+            prev = best_by_territory.get(r.state_or_territory)
+            if prev is None or r.gross_usd > prev.gross_usd:
+                best_by_territory[r.state_or_territory] = r
+        return sorted(best_by_territory.values(), key=lambda r: -r.gross_usd)
+
     def get_shows_for_run(self, run_id: str) -> list[ShowRecord]:
         with self._connect() as conn:
             cur = conn.execute(

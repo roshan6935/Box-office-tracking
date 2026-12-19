@@ -187,11 +187,10 @@ def track(
 
 
 def _overseas_totals(db: BoxOfficeDB, film_name: str) -> tuple[float, float]:
-    """Return (overseas_gross_usd, overseas_gross_cr) from the latest overseas run for this film."""
-    run_row = db.latest_overseas_run(film_name)
-    if not run_row:
+    """Return (overseas_gross_usd, overseas_gross_cr) from the latest merged overseas rows for this film."""
+    rows = db.get_latest_overseas_shows(film_name)
+    if not rows:
         return 0.0, 0.0
-    rows = [r for r in db.get_shows_for_run(run_row["run_id"]) if r.market == "overseas"]
     usd = round(sum(r.gross_usd for r in rows), 2)
     cr = round(sum(r.gross_inr for r in rows) / 1e7, 2)
     return usd, cr
@@ -783,13 +782,12 @@ def overseas(
     cfg = load_config(config_path)
     db = BoxOfficeDB(cfg.get("database", {}).get("path", "data/box_office.db"))
     for f in _resolve_targets(cfg, film):
-        run_row = db.latest_overseas_run(f["name"])
-        if not run_row:
+        rows = db.get_latest_overseas_shows(f["name"])
+        if not rows:
             console.print(f"[dim]{f['name']}: no overseas data yet (set providers.bom.imdb_id in config.yaml).[/dim]")
             continue
-        rows = db.get_shows_for_run(run_row["run_id"])
-        rows = sorted((r for r in rows if r.market == "overseas"), key=lambda r: -r.gross_usd)
-        t = Table(title=f"Overseas — {f['name']} (as of {run_row['started_at'][:16]} UTC)")
+        latest_ts = max(r.scraped_at for r in rows).isoformat()[:16]
+        t = Table(title=f"Overseas — {f['name']} (as of {latest_ts} UTC)")
         for col in ("Territory", "Gross (USD)", "Gross (₹ Cr)", "Source"):
             t.add_column(col)
         for r in rows:

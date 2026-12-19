@@ -273,6 +273,9 @@ class OverseasPortalProvider(BaseProvider):
         """Fetch live South Korea advance/cumulative gross (USD) from KOBIS."""
         import httpx
 
+        # An empty title matches every row ("" is in any string), which would return another film's gross.
+        if not kobis_title:
+            return 0.0
         url = "https://www.kobis.or.kr/kobis/business/stat/boxs/findRealTicketList.do"
         try:
             async with httpx.AsyncClient(timeout=self.timeout_seconds, follow_redirects=True) as client:
@@ -643,6 +646,10 @@ class OverseasPortalProvider(BaseProvider):
             "[alamo] %s: %d scheduled shows -> $%.2f est",
             film_name, alamo["shows_total"], alamo["gross_usd"],
         )
+        sacnilk_usa_usd = await self._fetch_sacnilk_usa_advance(film_name, rel_year)
+        sacnilk_us_totals = {"USA & Canada": sacnilk_usa_usd} if sacnilk_usa_usd > 0 else {}
+        if sacnilk_usa_usd > 0:
+            logger.info("[sacnilk_usa_advance] %s: $%.2f", film_name, sacnilk_usa_usd)
         rel_date = str(film_cfg.get("release_date", "") or "")
         boi_overseas = await self._fetch_boi24_overseas(film_name, rel_date, show_date) if rel_date else {}
 
@@ -651,7 +658,7 @@ class OverseasPortalProvider(BaseProvider):
         all_territories = (
             set(bom_totals) | set(tn_totals) | set(kobis_totals)
             | set(fr_totals) | set(de_totals) | set(uk_totals) | set(us_totals)
-            | set(boi_overseas)
+            | set(sacnilk_us_totals) | set(boi_overseas)
         )
         for territory in all_territories:
             if states_filter and territory not in states_filter:
@@ -664,6 +671,7 @@ class OverseasPortalProvider(BaseProvider):
                 (de_totals.get(territory, 0.0), "insidekino_germany"),
                 (uk_totals.get(territory, 0.0), "picturehouse_uk_est"),
                 (us_totals.get(territory, 0.0), "alamo_us_show_est"),
+                (sacnilk_us_totals.get(territory, 0.0), "sacnilk_usa_advance"),
                 (boi_overseas.get(territory, 0.0), "boi24_overseas"),
             ]
             best_val, best_src = max(candidates, key=lambda x: x[0])
