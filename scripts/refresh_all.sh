@@ -48,7 +48,8 @@ cd "$APP_DIR"
   fi
   # Auto-discover newly released films on District when running a full refresh.
   if [[ -z "$FILM" ]]; then
-    run_awake "$PYTHON" cli.py discover-films
+    # Non-fatal: a discovery problem must never block gap-fill and tracking.
+    run_awake "$PYTHON" cli.py discover-films || echo "discover-films failed; continuing with tracking"
   fi
   # BoxOfficeIndia24 refreshes every ~15 min; re-pull today's BOI24 totals on every run.
   # bash 3.2 (macOS) + set -u treats an empty array expansion as unbound, so guard it.

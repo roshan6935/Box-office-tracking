@@ -9,12 +9,23 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
+from box_office.db import BoxOfficeDB
+
 
 def get_films(config: dict[str, Any]) -> list[dict[str, Any]]:
-    films = config.get("films") or []
+    """
+    Return active films from the SQLite `films` table (ordered by priority).
+    If the table is empty on first run, automatically seed it from config.yaml.
+    """
+    db_path = (config.get("database") or {}).get("path", "data/box_office.db")
+    db = BoxOfficeDB(db_path)
+    films = db.list_films(active_only=True)
+    if not films:
+        db.seed_films_from_config(config)
+        films = db.list_films(active_only=True)
     if films:
-        # Lower `priority` runs first so key films get BookMyShow quota before rate-limits.
-        return sorted((dict(f) for f in films), key=lambda f: int(f.get("priority", 100)))
+        return films
+    # Fallback only if both DB and config are empty
     if config.get("film"):
         return [dict(config["film"])]
     return []

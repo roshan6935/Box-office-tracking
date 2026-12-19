@@ -809,16 +809,19 @@ def overseas(
 @app.command("discover-films")
 def discover_films(
     config_path: str = typer.Option("config.yaml", "--config", "-c", help="Path to YAML config"),
-    limit: int = typer.Option(25, "--limit", help="Inspect top N now-showing movies on District"),
+    limit: int = typer.Option(80, "--limit", help="Inspect top N now-showing movies on District"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Show newly discovered films without editing config.yaml"),
 ) -> None:
     """Auto-discover newly released films on District and append them to config.yaml."""
     import re
+    from pathlib import Path
     import httpx
     from bs4 import BeautifulSoup
 
     cfg = load_config(config_path)
-    existing_films = cfg.get("films") or []
+    db = BoxOfficeDB(cfg.get("database", {}).get("path", "data/box_office.db"))
+    db.seed_films_from_config(cfg)
+    existing_films = db.list_films(active_only=False)
     existing_ids = {
         str(((f.get("providers") or {}).get("district") or {}).get("movie_id") or "").strip().upper()
         for f in existing_films
@@ -900,31 +903,9 @@ def discover_films(
     if dry_run:
         return
 
-    # Append new entries to config.yaml cleanly without disturbing comments/formatting.
-    raw = Path(config_path).read_text(encoding="utf-8")
-    blocks: list[str] = []
     for entry in new_entries:
-        safe_name = entry["name"].replace('"', '\\"')
-        d = entry["providers"]["district"]
-        blocks.append(
-            f'\n  - name: "{safe_name}"\n'
-            f'    release_date: "{entry["release_date"]}"\n'
-            f'    runtime_minutes: {entry["runtime_minutes"]}\n'
-            f'    show_dates: ["today"]\n'
-            f'    providers:\n'
-            f'      district:\n'
-            f'        movie_id: "{d["movie_id"]}"\n'
-            f'        slug: "{d["slug"]}"\n'
-        )
-    # Insert right before the next top-level YAML key after `films:` (e.g. `database:` or `providers:`)
-    m_next = re.search(r"(?m)^(database|providers|scraping|logging|overseas):", raw)
-    if m_next:
-        idx = m_next.start()
-        updated = raw[:idx].rstrip() + "\n" + "".join(blocks) + "\n" + raw[idx:]
-    else:
-        updated = raw.rstrip() + "\n" + "".join(blocks)
-    Path(config_path).write_text(updated, encoding="utf-8")
-    console.print(f"[green]Added {len(new_entries)} new release(s) to {config_path}.[/green]")
+        db.upsert_film(entry)
+    console.print(f"[green]Added {len(new_entries)} new release(s) to {db.db_path} (films table).[/green]")
 
 
 @app.command()

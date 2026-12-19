@@ -55,6 +55,19 @@ CREATE TABLE IF NOT EXISTS show_records (
 CREATE INDEX IF NOT EXISTS idx_show_records_run_market ON show_records(run_id, market);
 CREATE INDEX IF NOT EXISTS idx_show_records_state ON show_records(run_id, state_or_territory);
 CREATE INDEX IF NOT EXISTS idx_show_records_provider ON show_records(run_id, provider);
+
+CREATE TABLE IF NOT EXISTS films (
+    name TEXT PRIMARY KEY,
+    priority INTEGER DEFAULT 100,
+    release_date TEXT DEFAULT '',
+    runtime_minutes INTEGER DEFAULT 151,
+    industry TEXT DEFAULT '',
+    show_dates_json TEXT DEFAULT '["today"]',
+    providers_json TEXT DEFAULT '{}',
+    active INTEGER DEFAULT 1,
+    discovered_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 
@@ -227,3 +240,80 @@ class BoxOfficeDB:
                 d["tiers"] = json.loads(d.pop("tiers_json", "[]"))
                 records.append(ShowRecord(**d))
             return records
+
+    def upsert_film(self, film: dict) -> None:
+        """Insert or update a film entry in the DB-backed catalog."""
+        now = datetime.utcnow().isoformat()
+        name = str(film["name"]).strip()
+        priority = int(film.get("priority", 100))
+        release_date = str(film.get("release_date") or "").strip()
+        runtime_minutes = int(film.get("runtime_minutes", 151))
+        industry = str(film.get("industry") or "").strip()
+        show_dates_json = json.dumps(film.get("show_dates") or ["today"])
+        providers_json = json.dumps(film.get("providers") or {})
+        active = 1 if film.get("active", True) else 0
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO films (
+                    name, priority, release_date, runtime_minutes, industry,
+                    show_dates_json, providers_json, active, discovered_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(name) DO UPDATE SET
+                    priority = excluded.priority,
+                    release_date = CASE WHEN excluded.release_date != '' THEN excluded.release_date ELSE films.release_date END,
+                    runtime_minutes = excluded.runtime_minutes,
+                    industry = CASE WHEN excluded.industry != '' THEN excluded.industry ELSE films.industry END,
+                    show_dates_json = excluded.show_dates_json,
+                    providers_json = excluded.providers_json,
+                    active = excluded.active,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    name,
+                    priority,
+                    release_date,
+                    runtime_minutes,
+                    industry,
+                    show_dates_json,
+                    providers_json,
+                    active,
+                    now,
+                    now,
+                ),
+            )
+
+    def list_films(self, active_only: bool = True) -> list[dict]:
+        """Return all films from the DB ordered by priority, then name."""
+        clause = "WHERE active = 1" if active_only else ""
+        with self._connect() as conn:
+            cur = conn.execute(
+                f"SELECT * FROM films {clause} ORDER BY priority ASC, name ASC"
+            )
+            out: list[dict] = []
+            for row in cur.fetchall():
+                d = dict(row)
+                entry: dict = {
+                    "name": d["name"],
+                    "priority": int(d.get("priority", 100)),
+                    "release_date": d.get("release_date") or "",
+                    "runtime_minutes": int(d.get("runtime_minutes", 151)),
+                    "show_dates": json.loads(d.get("show_dates_json") or '["today"]'),
+                    "providers": json.loads(d.get("providers_json") or "{}"),
+                    "active": bool(d.get("active", 1)),
+                }
+                if d.get("industry"):
+                    entry["industry"] = d["industry"]
+                out.append(entry)
+            return out
+
+    def seed_films_from_config(self, config: dict) -> int:
+        """One-time seed: if the films table is empty, import entries from config.yaml."""
+        if self.list_films(active_only=False):
+            return 0
+        seed = config.get("films") or ([config["film"]] if config.get("film") else [])
+        for f in seed:
+            if f and f.get("name"):
+                self.upsert_film(dict(f))
+        return len(seed)
+
